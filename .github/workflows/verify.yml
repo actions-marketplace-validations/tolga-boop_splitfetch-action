@@ -1,0 +1,37 @@
+name: Verify checker
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest
+          sed 's/"20"/"44"/' workflow.json > pass.json
+      - uses: ./
+        id: allowed
+        with:
+          workflow: pass.json
+      - uses: ./
+        id: denied
+        continue-on-error: true
+      - uses: ./
+        id: missing
+        continue-on-error: true
+        with:
+          workflow: live.json
+      - name: Verify outcomes
+        env:
+          PASS_RESULT: ${{ steps.allowed.outputs.decision }}
+          MAXIMUM: ${{ steps.allowed.outputs.maximumUSD }}
+          BLOCK_RESULT: ${{ steps.denied.outcome }}
+          UNKNOWN_RESULT: ${{ steps.missing.outcome }}
+        run: |
+          test "$PASS_RESULT" = pass
+          test "$MAXIMUM" = 44.00
+          test "$BLOCK_RESULT" = failure
+          test "$UNKNOWN_RESULT" = failure
