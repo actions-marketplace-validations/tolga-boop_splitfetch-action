@@ -1,1 +1,2 @@
 include workflow.json live.json
+include examples/discover.json examples/seller-plan.json

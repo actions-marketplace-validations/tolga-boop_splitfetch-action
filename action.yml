@@ -1,6 +1,9 @@
 name: SplitFetch Workflow Cost Checker
-description: Estimate AI workflow costs including retries and fail when over budget or missing prices
+description: Discover API sellers, build conditional workflows and check the highest usage cost against a budget
 inputs:
+  mode:
+    description: "Use check for a cost plan, discover for seller matches, or assemble for a budgeted seller plan"
+    default: 'check'
   workflow:
     description: JSON plan inside the checked-out workspace
     default: workflow.json
@@ -8,6 +11,15 @@ inputs:
     description: Request current public model and API prices
     default: 'false'
 outputs:
+  status:
+    description: "Discovery outcome. A match does not approve a budget."
+    value: ${{ steps.check.outputs.status }}
+  sellerTools:
+    description: "JSON list of matched or selected public tool IDs"
+    value: ${{ steps.check.outputs.sellerTools }}
+  pathCosts:
+    description: "JSON object with maximum USD for each path"
+    value: ${{ steps.check.outputs.pathCosts }}
   decision:
     description: "Workflow result - decision"
     value: ${{ steps.check.outputs.decision }}
@@ -32,6 +44,7 @@ runs:
     - id: check
       shell: bash
       env:
+        SELLER_MODE: ${{ inputs.mode }}
         PLAN_FILE: ${{ inputs.workflow }}
         REFRESH: ${{ inputs.refresh }}
       run: python3 -I "$GITHUB_ACTION_PATH/splitfetch.py" --action

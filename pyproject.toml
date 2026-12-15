@@ -4,18 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splitfetch"
-version = "1.1.0"
-description = "Check AI workflow costs with model and API prices, retry limits and budget decisions"
+version = "1.2.0"
+description = "Discover API sellers, assemble conditional workflows and check AI costs against a budget"
 requires-python = ">=3.10"
 readme = "README.md"
 authors = [{name="Odile Labs"}]
-keywords = ["agents", "budget", "llm", "workflow", "cost"]
+keywords = ["agents", "budget", "llm", "workflow", "cost", "seller-discovery", "workflow-planner"]
 
 [project.scripts]
 splitfetch-check = "splitfetch:main"
 
 [project.urls]
 Homepage = "https://splitfetch.com/workflow-cost-checker"
+Documentation = "https://splitfetch.com/agents#sellers"
 Repository = "https://github.com/tolga-boop/splitfetch-action"
 
 [tool.setuptools]

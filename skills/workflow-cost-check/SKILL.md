@@ -1,9 +1,11 @@
 ---
 name: workflow-cost-check
-description: Estimate task cost and check a USD budget before batch LLM calls, API enrichment, bulk document processing, scraping or multi-agent runs. Use for retry exposure, affordable batch size, model price comparisons, or reducing API spend. Skip unrelated coding and free local tasks.
+description: Discover API sellers, assemble a multi-seller workflow, estimate task cost and check a USD budget before batch LLM calls, API enrichment, bulk document processing, scraping or multi-agent runs. Use for retry exposure, affordable batch size, model price comparisons, or reducing API spend. Skip unrelated coding and free local tasks.
 ---
 
 # Workflow cost check
+
+When the user needs services for a task, call `discover_sellers` with {} for supported capability IDs. Send a brief public goal only if appropriate. For sensitive work use IDs. Call `assemble_workflow` with ordered steps, counts and a cap. Example input is `{"steps":[{"capability":"forecast"},{"capability":"local_search","when":"rain_forecast"}],"jobs":1000,"budgetUSD":"0.30"}`. The [seller guide](https://splitfetch.com/agents#sellers) also covers keyless REST. Inspect sellers, minimum purchases, units, input mappings and conditions. A search can return multiple results. The full plan covers every step. Evaluate the signal separately, stop if uncertain and recheck the selected scenario plan. Never execute a seller request or approve spending as part of planning. An unbudgeted plan needs an explicit cap.
 
 1. Read the requested workload. Identify jobs, total USD cap, extra whole-job retries, and calls per step per job with extra call retries. Use explicit assumptions for scenarios. If a cap or billable quantity is missing, ask for it before declaring a plan affordable. Never invent prices or assume a missing rate is free.
 2. Prefer a configured SplitFetch Costs MCP connection. Discover model IDs with `model_rates` and API IDs and billing units with `tool_rates`. Send only public IDs and authorized numeric estimates. Keep prompts, URLs, customer records, labels, snapshots and credentials local. Do not install software or change client configuration without permission.

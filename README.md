@@ -45,6 +45,38 @@ printf '%s' '{"task":"web_research","quantity":1000,"budget":20}' | splitfetch-c
 
 See [task IDs and units](https://www.splitfetch.com/api/task-templates). The web research scenario covers two searches and one snippet summary per question. Review `oneRetryUSD` and `plan`. Override `model`, `input` or `output` on text tasks. Set `retries` for whole-job retries. For an install-free alternative, import [costs-openapi.json](https://www.splitfetch.com/costs-openapi.json) and send the example to [estimate-task-cost](https://www.splitfetch.com/api/estimate-task-cost). Send only public IDs and numeric estimates.
 
+## Find APIs for a job
+
+[Try the seller planner](https://splitfetch.com/seller-planner) or use Python 1.2.0+. The planner matches a short public goal against a curated catalog, compares usage prices and shows which inputs each seller needs. The Python client downloads public prices and keeps your goal and steps on your machine.
+
+```python
+from splitfetch import discover_sellers, assemble_workflow
+
+goal = "Check the forecast. If it rains, find local tent rentals."
+offers = discover_sellers(goal)
+for match in offers["matches"]:
+    print(match["capability"], [c["seller"] for c in match["candidates"]])
+
+estimate = assemble_workflow({"goal": goal, "jobs": 1000, "budgetUSD": "0.30"})
+for path in estimate.get("scenarios", []):
+    print(path["path"], path["maximumUSD"], path["decision"])
+```
+
+Use `discover_sellers({})` to list capability IDs. If a phrase is ambiguous, use explicit steps. Save this as seller-plan.json or use the [example](https://github.com/tolga-boop/splitfetch-action/blob/v1.2.0/examples/seller-plan.json).
+
+```json
+{"steps":[{"capability":"forecast"},{"capability":"local_search","when":"rain_forecast"}],"jobs":1000,"budgetUSD":"0.30"}
+```
+
+```sh
+printf '%s' '{"goal":"Find local tent rentals"}' | splitfetch-check --discover-sellers
+splitfetch-check --assemble-workflow seller-plan.json
+```
+
+The first path prices the forecast alone. The second adds one search per job. A single search can return multiple results. The full path determines the budget decision. Review funding minimums separately. Missing or stale prices can make a plan unknown. A plan without a budget is an unbudgeted preview. A discovery match or preview never authorizes spending.
+
+Use 1–8 ordered steps. Set `calls`, `units` and `retries` for your workload, especially pages or image credits. Pin an offer with its exact `tool` ID. Only the last step may depend on a signal from the preceding step. Inspect the mappings, evaluate the condition in your application and recheck the selected scenario's `plan` before approval. The planner never calls a seller, tests the forecast or moves funds.
+
 ## GitHub Actions
 
 Add this file under .github/workflows/ on an Ubuntu runner with Python 3.10+.
@@ -61,14 +93,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: tolga-boop/splitfetch-action@v1.1.0
+      - uses: tolga-boop/splitfetch-action@v1.2.0
         id: estimate
         with:
           workflow: workflow.json
           refresh: 'false'
 ```
 
-Block and unknown fail the step. Outputs include decision, normalUSD, maximumUSD, extraUSD, overUSD and affordableJobs (empty for zero cost). The Action only prints totals and the decision. Use a JSON file within the workspace up to 1 MiB. Protect the workflow and budget file with review if relying on them for CI.
+Block and unknown fail the step. Outputs include decision, normalUSD, maximumUSD, extraUSD, overUSD and affordableJobs (empty for zero cost). By default, the Action checks the supplied plan offline and prints only totals and the decision. Use a JSON file within the workspace up to 1 MiB. Protect the workflow and budget file with review if relying on them for CI.
+
+To check a seller plan after checkout, save the example as seller-plan.json and use this step.
+
+```yaml
+- uses: tolga-boop/splitfetch-action@v1.2.0
+  id: sellers
+  with:
+    mode: assemble
+    workflow: seller-plan.json
+    refresh: 'true'
+```
+
+`assemble` requires a budget and returns `decision`, `sellerTools` and `pathCosts` along with the cost outputs. `discover` accepts a goal or steps without budget fields, or an empty JSON object for the catalog. It returns `status` and `sellerTools`. Both seller modes require an explicit price refresh. CI prints only public tool IDs, statuses and cost fields. A discovery step cannot enforce a budget.
 
 ## Model and API pricing
 
@@ -86,4 +131,4 @@ Use this [workflow-cost-check skill](skills/workflow-cost-check/SKILL.md) with c
 npx skills add tolga-boop/splitfetch-action --skill workflow-cost-check
 ```
 
-Connect the [read-only MCP server](https://splitfetch.com/agents#workflow) or use SplitFetch CLI 1.2+ from npm. Ask the agent to check the cost of 1,000 jobs under a $20 cap and compare allowed models with `optimize_workflow`. Model substitutions require review. The GitHub Action checks the explicit plan you provide. Task estimates are separate scenarios.
+Connect the [read-only MCP server](https://splitfetch.com/agents#workflow) or use SplitFetch CLI 1.2+ from npm. Ask the agent to check the cost of 1,000 jobs under a $20 cap and compare allowed models with `optimize_workflow`. Model substitutions require review. Use npm 1.5+ for `discover-sellers` and `assemble-workflow`. The GitHub Action checks your explicit plan by default. Task estimates are separate scenarios.

@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {"capability": "forecast"},
+    {"capability": "local_search", "when": "rain_forecast"}
+  ],
+  "jobs": 1000,
+  "budgetUSD": "0.30"
+}
