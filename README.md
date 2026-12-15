@@ -57,3 +57,13 @@ Use [live.json](https://github.com/tolga-boop/splitfetch-action/blob/main/live.j
 Use 1–30 steps, 1–1,000,000 jobs and calls per job, and 0–100 retries at each level. Each step uses a USD string per call, model ID with input and output text tokens per call, or tool ID with billing units per call. Use positive integer token and unit counts up to 1,000,000. Supply budgetUSD and unitUSD as nonnegative strings with up to nine decimal places.
 
 Estimates exclude taxes, extras and minimum purchases. Tool purchase minimums appear separately in Python and CLI results. No jobs are run or funds reserved.
+
+## AI agent skill
+
+Use this [workflow-cost-check skill](skills/workflow-cost-check/SKILL.md) with compatible agents to check budgets before bulk API and model calls.
+
+```sh
+npx skills add tolga-boop/splitfetch-action --skill workflow-cost-check
+```
+
+Connect the [read-only MCP server](https://splitfetch.com/agents#workflow) or use SplitFetch CLI 1.2+ from npm. Ask the agent to check the cost of 1,000 jobs under a $20 cap and compare allowed models with `optimize_workflow`. Model substitutions require review. The Python package and GitHub Action continue to check the plan you provide.
