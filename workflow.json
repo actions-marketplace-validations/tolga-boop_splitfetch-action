@@ -1,0 +1,1 @@
+{"jobs":1000,"budgetUSD":"20","retries":1,"steps":[{"unitUSD":"0.003","calls":2,"retries":1},{"unitUSD":"0.01","calls":1,"retries":0}]}

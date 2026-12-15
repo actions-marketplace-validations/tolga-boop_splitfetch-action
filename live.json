@@ -1,0 +1,1 @@
+{"jobs":1000,"budgetUSD":"20","retries":1,"steps":[{"tool":"tool:litescrape:google-search:requests","units":1,"calls":2,"retries":1},{"model":"model:gpt-5.5","input":800,"output":200,"calls":1,"retries":0}]}
