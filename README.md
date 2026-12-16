@@ -1,5 +1,7 @@
 # SplitFetch workflow cost checker
 
+[Review pull request costs](#what-will-this-pull-request-cost) · [Import five n8n budget gates](n8n/README.md)
+
 Estimate the cost of an AI workflow before running it. Python 3.10+, no runtime dependencies or account. Export a plan from the [browser checker](https://splitfetch.com/workflow-cost-checker) or save this as workflow.json.
 
 ```json
@@ -76,6 +78,46 @@ splitfetch-check --assemble-workflow seller-plan.json
 The first path prices the forecast alone. The second adds one search per job. A single search can return multiple results. The full path determines the budget decision. Review funding minimums separately. Missing or stale prices can make a plan unknown. A plan without a budget is an unbudgeted preview. A discovery match or preview never authorizes spending.
 
 Use 1–8 ordered steps. Set `calls`, `units` and `retries` for your workload, especially pages or image credits. Pin an offer with its exact `tool` ID. Only the last step may depend on a signal from the preceding step. Inspect the mappings, evaluate the condition in your application and recheck the selected scenario's `plan` before approval. The planner never calls a seller, tests the forecast or moves funds.
+
+## What will this pull request cost?
+
+Catch a model switch or extra retry before it ships. The [PR cost review](examples/cost-review.yml) compares the committed base and head plans using one set of prices. The result appears in the Actions job summary.
+
+**Example · BLOCK** for a batch of 1,000 jobs
+
+| USD per batch | Base | Proposed |
+|---|---:|---:|
+| Maximum | $48.00 | $127.00 |
+| Budget | $50.00 | $50.00 |
+
+The change adds $79.00 (+164.6%). Reduce the maximum by $77.00 to pass.
+
+1. Commit a [cost plan](workflow.json) as `workflow.json` on the base branch. Set your counts, retry limits and budget. The action reads this file and cannot infer usage from arbitrary application code.
+2. Copy [cost-review.yml](examples/cost-review.yml) into `.github/workflows/`. If you change the filename, update both the trigger and the input.
+3. Change the plan in a pull request. A missing plan, unknown price or exceeded budget fails the job. To enforce it, make the check required and remove the paths filter so it runs on every PR.
+
+The lower of the two budgets applies. Use a separately reviewed policy change for budget increases. Fixed unit prices come from the plan. For model or tool IDs the reviewer requests public rate feeds once per kind. Saved snapshots are rejected. The calculations run locally. No PR text or plan is sent to SplitFetch. Only the maximum includes retries. This checks estimates and cannot enforce provider spending.
+
+<details><summary>Optional PR comment for same-repository branches</summary>
+
+Grant `pull-requests: write` alongside `contents: read` and replace the final step with the snippet below. Keep the `pull_request` trigger. Use the built-in token and an Ubuntu runner with the GitHub CLI. Forks only receive the job summary.
+
+```yaml
+      - uses: tolga-boop/splitfetch-action/review@review-v1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          workflow: workflow.json
+          comment: 'true'
+```
+
+One marked bot comment per PR is updated on subsequent runs. The step exposes `decision` and `deltaUSD`. The delta is empty when a comparison is unavailable.
+
+</details>
+
+## Check a budget in n8n
+
+Import one of [five ready-to-run budget gates](n8n/README.md) for competitor monitoring, website research, local discovery, receptionist calls or multi-provider research. Each one checks a batch before downstream work. No key required.
 
 ## GitHub Actions
 

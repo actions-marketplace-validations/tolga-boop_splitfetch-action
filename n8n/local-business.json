@@ -1,0 +1,205 @@
+{
+  "name": "SplitFetch | Local business discovery budget gate",
+  "nodes": [
+    {
+      "id": "87978cc1-58a4-5282-865a-94f7b3c99d0c",
+      "name": "Test budget",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f74399f3-fec5-517f-9d6a-6915469253a6",
+      "name": "Edit estimates",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        230,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e4d2d7ad-6cd5-5749-b780-eeef6b8a26c1",
+              "name": "jobs",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "8d48af44-e897-544e-93d9-0687adc49d81",
+              "name": "budgetUSD",
+              "value": "1.00",
+              "type": "string"
+            },
+            {
+              "id": "2adc2f22-bb54-5058-93a8-a52090239f58",
+              "name": "steps",
+              "value": "[{\"tool\": \"tool:litescrape:google-maps:requests\", \"calls\": 1, \"units\": 1, \"retries\": 0}, {\"model\": \"model:gpt-5.5\", \"input\": 600, \"output\": 100, \"calls\": 1, \"retries\": 0}]",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f48bc715-81e3-50da-b578-b5fd1c72178a",
+      "name": "Check with SplitFetch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        470,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.splitfetch.com/api/check-workflow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobs: $json.jobs, budgetUSD: $json.budgetUSD, retries: 0, steps: JSON.parse($json.steps) }) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1cb3eb7a-0426-5489-aead-ab6c143500e6",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        710,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3017f325-4209-54f3-a4dc-c50f14559dc0",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "pass",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1d4fbde8-bfaf-570f-96d0-c4f48b5a6094",
+      "name": "Approved estimate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a6c57f00-ecc0-560b-b49b-ad9fe7f27c93",
+      "name": "Stop before spending",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        330
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'SplitFetch ' + ($json.decision || 'unknown') + ' | maximum USD ' + ($json.maximumUSD ?? 'unknown') + ' | affordable jobs ' + ($json.affordableJobs ?? 'unknown') }}"
+      }
+    },
+    {
+      "id": "9f59f1e8-f03b-55a3-929e-fc5af177ac91",
+      "name": "How to use",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        30,
+        -70
+      ],
+      "parameters": {
+        "content": "## Local business discovery · budget check\nOne Maps lookup and one classification per area. Count areas or pages, not listings. Connect a Maps search and classification step after approval.\n\nEdit jobs, budgetUSD and steps. No jobs run here. Connect paid work only to Approved estimate. Keep prompts, contacts and keys out of the plan.",
+        "width": 830,
+        "height": 190
+      }
+    }
+  ],
+  "connections": {
+    "Test budget": {
+      "main": [
+        [
+          {
+            "node": "Edit estimates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit estimates": {
+      "main": [
+        [
+          {
+            "node": "Check with SplitFetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check with SplitFetch": {
+      "main": [
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "Approved estimate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop before spending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

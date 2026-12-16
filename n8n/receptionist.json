@@ -1,0 +1,205 @@
+{
+  "name": "SplitFetch | AI receptionist calls budget gate",
+  "nodes": [
+    {
+      "id": "7cfb5a6e-de0c-53d9-88fc-f6389a62399a",
+      "name": "Test budget",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8f1e392b-a831-5bef-bb4d-6ac9306101e4",
+      "name": "Edit estimates",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        230,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "83197173-dc4e-50ea-90d1-83137110e981",
+              "name": "jobs",
+              "value": 250,
+              "type": "number"
+            },
+            {
+              "id": "e575dc77-5bcf-5d40-bbfd-b3c3dfa7584c",
+              "name": "budgetUSD",
+              "value": "40.00",
+              "type": "string"
+            },
+            {
+              "id": "0c0b882c-0674-5a20-8af8-b5494bfa0450",
+              "name": "steps",
+              "value": "[{\"unitUSD\": \"0.035\", \"calls\": 4, \"retries\": 0}, {\"model\": \"model:gpt-5.5\", \"input\": 1800, \"output\": 300, \"calls\": 1, \"retries\": 0}]",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "de36699d-901f-5c01-aa9d-7ca45fc012e1",
+      "name": "Check with SplitFetch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        470,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.splitfetch.com/api/check-workflow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobs: $json.jobs, budgetUSD: $json.budgetUSD, retries: 0, steps: JSON.parse($json.steps) }) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "72e88c75-ee6d-5979-8706-0adcf9c8caa9",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        710,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "54c6c19c-983c-5a15-aa92-3ec70b83ca27",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "pass",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2a95f725-a022-56a0-9c20-b1d90a9a554d",
+      "name": "Approved estimate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6744700a-4d7f-584a-9e25-9a0d8bd15264",
+      "name": "Stop before spending",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        330
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'SplitFetch ' + ($json.decision || 'unknown') + ' | maximum USD ' + ($json.maximumUSD ?? 'unknown') + ' | affordable jobs ' + ($json.affordableJobs ?? 'unknown') }}"
+      }
+    },
+    {
+      "id": "98c2263d-aad5-5c6f-8a92-8f50fd072ab5",
+      "name": "How to use",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        30,
+        -70
+      ],
+      "parameters": {
+        "content": "## AI receptionist calls · budget check\nOne four-minute call and a summary per job. Replace the illustrative $0.035 per minute with your combined voice and telephony rate. This is a cost estimate only.\n\nEdit jobs, budgetUSD and steps. No jobs run here. Connect paid work only to Approved estimate. Keep prompts, contacts and keys out of the plan.",
+        "width": 830,
+        "height": 190
+      }
+    }
+  ],
+  "connections": {
+    "Test budget": {
+      "main": [
+        [
+          {
+            "node": "Edit estimates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit estimates": {
+      "main": [
+        [
+          {
+            "node": "Check with SplitFetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check with SplitFetch": {
+      "main": [
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "Approved estimate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop before spending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
