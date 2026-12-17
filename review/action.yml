@@ -1,0 +1,25 @@
+name: SplitFetch PR cost review
+description: Compare two committed JSON budgets with the same prices and stop over-budget changes
+inputs:
+  workflow:
+    description: Path to the cost plan tracked on both branches
+    default: workflow.json
+  comment:
+    description: Update a cost comment on same-repository pull requests with GH_TOKEN
+    default: 'false'
+outputs:
+  decision:
+    description: pass, block or unknown
+    value: ${{ steps.review.outputs.decision }}
+  deltaUSD:
+    description: Signed change in worst-case USD
+    value: ${{ steps.review.outputs.deltaUSD }}
+runs:
+  using: composite
+  steps:
+    - id: review
+      shell: bash
+      env:
+        PLAN_PATH: ${{ inputs.workflow }}
+        POST_REVIEW: ${{ inputs.comment }}
+      run: python3 -I "$GITHUB_ACTION_PATH/review.py"

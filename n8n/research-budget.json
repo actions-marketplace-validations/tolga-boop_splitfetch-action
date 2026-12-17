@@ -1,0 +1,205 @@
+{
+  "name": "SplitFetch | Multi-provider research budget gate",
+  "nodes": [
+    {
+      "id": "b10e0978-fa0c-5311-a967-473dc575f110",
+      "name": "Test budget",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fcee7d6b-c5b1-5f18-bf6f-743f6c5d0c53",
+      "name": "Edit estimates",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        230,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "170729c2-36e2-5a49-99d1-ed1f6e079352",
+              "name": "jobs",
+              "value": 1000,
+              "type": "number"
+            },
+            {
+              "id": "34cac80d-55d7-5883-baee-52759ddeb124",
+              "name": "budgetUSD",
+              "value": "2.00",
+              "type": "string"
+            },
+            {
+              "id": "b3bce0fc-78de-5a3c-a587-c653fed64ed4",
+              "name": "steps",
+              "value": "[{\"tool\": \"tool:litescrape:google-search:requests\", \"calls\": 1, \"units\": 1, \"retries\": 0}, {\"tool\": \"tool:openwebninja:real-time-news-search:requests\", \"calls\": 1, \"units\": 1, \"retries\": 0}, {\"model\": \"model:gpt-5.5\", \"input\": 1500, \"output\": 300, \"calls\": 1, \"retries\": 0}]",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4ee22ce8-8f49-58ac-afba-f57358ac68b9",
+      "name": "Check with SplitFetch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        470,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.splitfetch.com/api/check-workflow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobs: $json.jobs, budgetUSD: $json.budgetUSD, retries: 0, steps: JSON.parse($json.steps) }) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "95b76a24-22db-5979-b605-dd8ef46fc96a",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        710,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b87fcc43-5c79-526c-8d6c-4d7b1904fbc0",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "pass",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5cacb9c2-2f7e-5ada-8008-85f7f4789954",
+      "name": "Approved estimate",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1c0f87cd-5c42-5c46-9aff-62014d18cb75",
+      "name": "Stop before spending",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        330
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'SplitFetch ' + ($json.decision || 'unknown') + ' | maximum USD ' + ($json.maximumUSD ?? 'unknown') + ' | affordable jobs ' + ($json.affordableJobs ?? 'unknown') }}"
+      }
+    },
+    {
+      "id": "5ee06914-2d6d-568d-8fe5-799173c22cc4",
+      "name": "How to use",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        30,
+        -70
+      ],
+      "parameters": {
+        "content": "## Multi-provider research · budget check\nOne web search, one news lookup and one summary. This sample deliberately tests an over-budget batch. Reduce jobs or change the budget before retrying.\n\nEdit jobs, budgetUSD and steps. No jobs run here. Connect paid work only to Approved estimate. Keep prompts, contacts and keys out of the plan.",
+        "width": 830,
+        "height": 190
+      }
+    }
+  ],
+  "connections": {
+    "Test budget": {
+      "main": [
+        [
+          {
+            "node": "Edit estimates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit estimates": {
+      "main": [
+        [
+          {
+            "node": "Check with SplitFetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check with SplitFetch": {
+      "main": [
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "Approved estimate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop before spending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
