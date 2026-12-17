@@ -1,0 +1,408 @@
+{
+  "name": "Find NYC restaurants by ZIP and organize public inspection records",
+  "nodes": [
+    {
+      "id": "5b60c855-4b1c-5c35-9546-3d8d67c46a16",
+      "name": "Try manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        110
+      ]
+    },
+    {
+      "id": "5a7666e2-23c8-542c-a1cd-c271c9dbaaa5",
+      "name": "Daily at eight",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        315
+      ]
+    },
+    {
+      "id": "3e2d2078-3c39-5144-8af7-092eda76c117",
+      "name": "Set your inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6a955b54-5b93-55c3-af9a-6a47d7894475",
+              "name": "zipcode",
+              "value": "10001",
+              "type": "string"
+            },
+            {
+              "id": "c4a97da5-a1a7-5e2d-adc6-53c7f89f70fc",
+              "name": "lookupUSD",
+              "value": "0",
+              "type": "string"
+            },
+            {
+              "id": "c3143334-ba78-589a-a29f-d10ac20ec4f1",
+              "name": "budgetUSD",
+              "value": "2.00",
+              "type": "string"
+            },
+            {
+              "id": "75f3d9db-afbe-5fc3-9cdf-e9a1e56b9f35",
+              "name": "sampleMode",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "8b188e05-c393-5486-a7f2-6c141d64da34",
+              "name": "installationId",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "position": [
+        235,
+        200
+      ]
+    },
+    {
+      "id": "4afc2b40-8196-53e8-aa37-bcf8f6b1ac59",
+      "name": "Plan the batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c=$input.first().json;\nconst validUSD=v=>typeof v==='string' && /^(0|[1-9]\\d{0,5})(\\.\\d{1,6})?$/.test(v);\nconst positive=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000;\nif(!validUSD(c.budgetUSD)||typeof c.sampleMode!=='boolean')throw Error('Use a decimal USD cap and a boolean sample flag');\nif(c.installationId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(c.installationId))throw Error('Use a fresh random UUID v4 or leave blank');\n\nif(!validUSD(c.lookupUSD)||!/^\\d{5}$/.test(c.zipcode))throw Error('Check cost and ZIP');\nconst jobs=1,steps=[{calls:1,unitUSD:c.lookupUSD,retries:0}];\nconst targets=[{key:'zip:'+c.zipcode,url:'https://data.cityofnewyork.us/resource/43nn-pn8j.json?zipcode='+c.zipcode+'&%24select=camis,dba,boro,building,street,cuisine_description,inspection_date&%24order=inspection_date%20DESC,camis%20ASC&%24limit=500'}];\nconst plan={jobs,steps,budgetUSD:c.budgetUSD,retries:0};\nconst sample=c.sampleMode || (c.zipcode==='10001');\nconst headers={'X-SplitFetch-Usage':sample?'test':'live'};\nif(!sample && c.installationId)headers['X-SplitFetch-Install-Id']=c.installationId;\nreturn [{json:{plan,headers,targets,sample}}];"
+      },
+      "position": [
+        475,
+        200
+      ]
+    },
+    {
+      "id": "45c18beb-1b3b-55ab-9ec6-041deb5844e6",
+      "name": "Check with SplitFetch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.splitfetch.com/api/check-workflow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.plan) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}"
+      },
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "id": "e2a0b5f2-008b-5912-9d20-9e65bc49d4e4",
+      "name": "Verify the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nconst run=$('Plan the batch').first().json;\nconst cents=Number(run.plan.budgetUSD);\nconst good=r.decision==='pass'&&typeof r.maximumUSD==='string'&&/^\\d+(\\.\\d+)?$/.test(r.maximumUSD)&&Number(r.maximumUSD)<=cents&&r.executed!==true;\nreturn [{json:{status:good?'approved':'stop',decision:r.decision||'unknown',maximumUSD:r.maximumUSD??null,budgetUSD:run.plan.budgetUSD,sample:run.sample,affordableJobs:r.affordableJobs??null}}];"
+      },
+      "position": [
+        950,
+        200
+      ]
+    },
+    {
+      "id": "365f221b-25a1-53d9-9d85-250f374c2d20",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "15536bee-6cb2-5278-a9f3-c3fb77226281",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1190,
+        200
+      ]
+    },
+    {
+      "id": "6e762667-a849-5749-9bd1-954d60b4af29",
+      "name": "Explain the stop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const plan=$('Plan the batch').first().json.plan;\nconst amount=$json.maximumUSD===null?'unavailable':'$'+$json.maximumUSD;\nreturn [{json:{...$json,jobs:plan.jobs,report:'Stopped before downstream work. Projected usage '+amount+' against $'+$json.budgetUSD+' for '+plan.jobs+' jobs. Check rates and reduce the workload or review the cap.'}}];"
+      },
+      "position": [
+        1440,
+        460
+      ]
+    },
+    {
+      "id": "af6494dd-a9bb-5edb-ad07-909c622dc675",
+      "name": "List approved sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $('Plan the batch').first().json.targets.map(t=>({json:t}));"
+      },
+      "position": [
+        1440,
+        80
+      ]
+    },
+    {
+      "id": "bcb97136-97cf-5c64-a8f7-bab576e0adc2",
+      "name": "Read NYC inspection records",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 18000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "SplitFetchPublicResearch/1.0"
+            }
+          ]
+        }
+      },
+      "position": [
+        1680,
+        80
+      ]
+    },
+    {
+      "id": "4ee9b569-7317-5591-a399-d501c805b946",
+      "name": "Build the report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c=$('Set your inputs').first().json;\nconst budget=$('Verify the decision').first().json;\nconst {targets}=$('Plan the batch').first().json;\nconst stamp=new Date().toISOString();\nconst clean=s=>String(s??'').replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,180);\nconst saved=$getWorkflowStaticData('global');\nconst previous=saved.snapshot||{};\nconst next={};\nconst data=$input.all();\nif(data.length!==targets.length)throw Error('Incomplete batch');\nconst rows=data.map(({json},i)=>{\n const target=targets[i];\n const body=json.body??json.data;\n if(json.statusCode!==undefined && json.statusCode!==200)throw Error('Source returned an unexpected status');\n const last=previous[target.key];\n\n if(!Array.isArray(body))throw Error('Expected NYC Open Data rows');\n const found=new Map();\n for(const r of body){\n  if(!r.camis||!r.dba||found.has(r.camis)||!r.inspection_date||r.inspection_date.startsWith('1900'))continue;\n  found.set(r.camis,{id:clean(r.camis),name:clean(r.dba),address:clean([r.building,r.street,r.boro].join(' ')),cuisine:clean(r.cuisine_description),inspection:clean(r.inspection_date).slice(0,10),newToSample:last?!last.includes(r.camis):null});\n }\n next[target.key]=[...found.keys()];\n return {zip:c.zipcode,source:target.url,records:body.length,restaurants:[...found.values()]};\n});\n\nconst result=rows[0];\nconst report=['NYC Open Data | '+result.zip+' | '+result.restaurants.length+' establishments in '+result.records+' inspection rows',...result.restaurants.map(r=>(r.newToSample?'New to sample | ':'')+r.name+' | '+r.cuisine+' | '+r.address+' | '+r.inspection),'Sample only. Verify current operations independently.'].join('\\n');\nif($execution.mode!=='manual')saved.snapshot=next;\nreturn [{json:{report,asOf:stamp,budget,rows}}];"
+      },
+      "position": [
+        1920,
+        80
+      ]
+    },
+    {
+      "id": "acc9fc17-b875-5193-ad00-7d37afaf6763",
+      "name": "Quick start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Find NYC restaurants by ZIP and organize public inspection records\nSet one NYC ZIP code. Review up to 500 recent NYC Open Data inspection records, grouped by establishment. No personal contact details are requested.\n\nEdit **Set your inputs** and run manually. Review the last node. Publish only after checking your timezone and costs.",
+        "width": 665,
+        "height": 260,
+        "color": 5
+      },
+      "position": [
+        -40,
+        -230
+      ]
+    },
+    {
+      "id": "69e0f69b-59eb-5dc2-b844-6d9b764ed77c",
+      "name": "Budget and privacy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## What leaves n8n\nSplitFetch receives counts, costs, a USD cap and any model ID. Samples use test accounting. Switch sampleMode off for your own inputs. Installation tracking is optional.\n\nA failed or unpriced request stops the run.",
+        "width": 655,
+        "height": 260,
+        "color": 4
+      },
+      "position": [
+        680,
+        -230
+      ]
+    },
+    {
+      "id": "7d38e27d-ddf1-5297-8259-4cc1c48d1a4e",
+      "name": "Use the output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Use the report\nSource requests run only after approval. Read the evidence before acting. The report stays in n8n. Connect your own destination if needed. Scheduled runs save a small baseline. Manual previews do not persist changes.",
+        "width": 705,
+        "height": 230,
+        "color": 6
+      },
+      "position": [
+        1410,
+        -245
+      ]
+    }
+  ],
+  "connections": {
+    "Try manually": {
+      "main": [
+        [
+          {
+            "node": "Set your inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily at eight": {
+      "main": [
+        [
+          {
+            "node": "Set your inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set your inputs": {
+      "main": [
+        [
+          {
+            "node": "Plan the batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan the batch": {
+      "main": [
+        [
+          {
+            "node": "Check with SplitFetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check with SplitFetch": {
+      "main": [
+        [
+          {
+            "node": "Verify the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify the decision": {
+      "main": [
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "List approved sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Explain the stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List approved sources": {
+      "main": [
+        [
+          {
+            "node": "Read NYC inspection records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read NYC inspection records": {
+      "main": [
+        [
+          {
+            "node": "Build the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  }
+}

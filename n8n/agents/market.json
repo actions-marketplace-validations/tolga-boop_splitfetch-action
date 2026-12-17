@@ -1,0 +1,408 @@
+{
+  "name": "Compare weekly npm downloads and find changes in developer demand",
+  "nodes": [
+    {
+      "id": "d2db7b96-2f7b-541a-ad3d-a6f6f5a1e531",
+      "name": "Try manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        110
+      ]
+    },
+    {
+      "id": "97b04ce5-9605-5637-babd-d0ce394e7bc8",
+      "name": "Daily at eight",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        315
+      ]
+    },
+    {
+      "id": "329c9715-1a85-5a1e-bd28-8f81018c7a2d",
+      "name": "Set your inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7e7e1aa7-d998-588d-a055-de8920daef81",
+              "name": "watch",
+              "value": "axios, got, ky",
+              "type": "string"
+            },
+            {
+              "id": "1521bace-5de2-5a7b-8335-654a9588b74f",
+              "name": "lookupUSD",
+              "value": "0",
+              "type": "string"
+            },
+            {
+              "id": "46d0060d-c325-566c-b0b8-df4a4ed2606b",
+              "name": "budgetUSD",
+              "value": "2.00",
+              "type": "string"
+            },
+            {
+              "id": "c3697410-e049-5283-857b-13cf0622e21b",
+              "name": "sampleMode",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "e94a433c-7892-5ad2-8db5-649424df7fcd",
+              "name": "installationId",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "position": [
+        235,
+        200
+      ]
+    },
+    {
+      "id": "073a51dc-76aa-5d07-9756-00c41771484e",
+      "name": "Plan the batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c=$input.first().json;\nconst validUSD=v=>typeof v==='string' && /^(0|[1-9]\\d{0,5})(\\.\\d{1,6})?$/.test(v);\nconst positive=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000;\nif(!validUSD(c.budgetUSD)||typeof c.sampleMode!=='boolean')throw Error('Use a decimal USD cap and a boolean sample flag');\nif(c.installationId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(c.installationId))throw Error('Use a fresh random UUID v4 or leave blank');\nif(!validUSD(c.lookupUSD))throw Error('Enter your per-request USD cost');\nconst names=[...new Set(c.watch.split(',').map(x=>x.trim()).filter(Boolean))];\nif(!names.length||names.length>8)throw Error('Choose 1 to 8 sources');\nconst jobs=names.length,steps=[{calls:1,unitUSD:c.lookupUSD,retries:0}];\n\nconst targets=names.map(key=>{\n if(!/^[a-z0-9][a-z0-9._-]{0,120}$/.test(key))throw Error('Use unscoped package names');\n return {key:'pkg:'+key,name:key,url:'https://api.npmjs.org/downloads/point/last-week/'+key};\n});\nconst plan={jobs,steps,budgetUSD:c.budgetUSD,retries:0};\nconst sample=c.sampleMode || (c.watch===\"axios, got, ky\");\nconst headers={'X-SplitFetch-Usage':sample?'test':'live'};\nif(!sample && c.installationId)headers['X-SplitFetch-Install-Id']=c.installationId;\nreturn [{json:{plan,headers,targets,sample}}];"
+      },
+      "position": [
+        475,
+        200
+      ]
+    },
+    {
+      "id": "5fd5aba0-b382-5feb-a8eb-f80206da9b15",
+      "name": "Check with SplitFetch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.splitfetch.com/api/check-workflow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.plan) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}"
+      },
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "id": "3f05d59d-ed40-51ce-bc7f-b9678c588239",
+      "name": "Verify the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nconst run=$('Plan the batch').first().json;\nconst cents=Number(run.plan.budgetUSD);\nconst good=r.decision==='pass'&&typeof r.maximumUSD==='string'&&/^\\d+(\\.\\d+)?$/.test(r.maximumUSD)&&Number(r.maximumUSD)<=cents&&r.executed!==true;\nreturn [{json:{status:good?'approved':'stop',decision:r.decision||'unknown',maximumUSD:r.maximumUSD??null,budgetUSD:run.plan.budgetUSD,sample:run.sample,affordableJobs:r.affordableJobs??null}}];"
+      },
+      "position": [
+        950,
+        200
+      ]
+    },
+    {
+      "id": "996c5e6b-0644-515e-96ac-07936514d93f",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "91d84cdc-99d6-575a-8325-2878b30d9cc1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1190,
+        200
+      ]
+    },
+    {
+      "id": "aeed4e48-7cc5-58af-915b-f6f9f2bc99ff",
+      "name": "Explain the stop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const plan=$('Plan the batch').first().json.plan;\nconst amount=$json.maximumUSD===null?'unavailable':'$'+$json.maximumUSD;\nreturn [{json:{...$json,jobs:plan.jobs,report:'Stopped before downstream work. Projected usage '+amount+' against $'+$json.budgetUSD+' for '+plan.jobs+' jobs. Check rates and reduce the workload or review the cap.'}}];"
+      },
+      "position": [
+        1440,
+        460
+      ]
+    },
+    {
+      "id": "548a12df-b674-55a2-a098-73ccd8750534",
+      "name": "List approved sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $('Plan the batch').first().json.targets.map(t=>({json:t}));"
+      },
+      "position": [
+        1440,
+        80
+      ]
+    },
+    {
+      "id": "5b665faf-3b07-5748-a143-d2942ab37647",
+      "name": "Read npm download counts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 18000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "SplitFetchPublicResearch/1.0"
+            }
+          ]
+        }
+      },
+      "position": [
+        1680,
+        80
+      ]
+    },
+    {
+      "id": "8eff2897-99f0-5f75-aedc-f32b35716de7",
+      "name": "Build the report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c=$('Set your inputs').first().json;\nconst budget=$('Verify the decision').first().json;\nconst {targets}=$('Plan the batch').first().json;\nconst stamp=new Date().toISOString();\nconst clean=s=>String(s??'').replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,180);\nconst saved=$getWorkflowStaticData('global');\nconst previous=saved.snapshot||{};\nconst next={};\nconst data=$input.all();\nif(data.length!==targets.length)throw Error('Incomplete batch');\nconst rows=data.map(({json},i)=>{\n const target=targets[i];\n const body=json.body??json.data;\n if(json.statusCode!==undefined && json.statusCode!==200)throw Error('Source returned an unexpected status');\n const last=previous[target.key];\n\n if(body.package!==target.name||!body.start||!body.end||!Number.isSafeInteger(body.downloads)||body.downloads<0)throw Error('Missing package totals');\n next[target.key]=body.downloads;\n return {name:target.name,downloads:body.downloads,change:last===undefined?null:body.downloads-last,from:body.start,to:body.end,source:target.url};\n});\n\nif(rows.some(r=>r.from!==rows[0].from||r.to!==rows[0].to))throw Error('Mixed download periods');\nconst total=rows.reduce((n,r)=>n+r.downloads,0);\nrows.sort((a,b)=>b.downloads-a.downloads);\nfor(const r of rows)r.watchlistPercent=total?+(100*r.downloads/total).toFixed(2):null;\nconst report=['npm demand proxy '+rows[0].from+' to '+rows[0].to,...rows.map(r=>r.name+' — '+r.downloads+' downloads | '+(r.watchlistPercent??'n/a')+'% of watchlist | '+(r.change===null?'baseline':'change since last run '+r.change)),'Overlapping periods. Downloads include bots and CI.'].join('\\n');\nif($execution.mode!=='manual')saved.snapshot=next;\nreturn [{json:{report,asOf:stamp,budget,rows}}];"
+      },
+      "position": [
+        1920,
+        80
+      ]
+    },
+    {
+      "id": "251505c5-7a1c-51d4-abad-847feb65ec16",
+      "name": "Quick start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Compare weekly npm downloads and find changes in developer demand\nEnter unscoped npm packages. Compare the latest seven-day totals, share of the watchlist and movement since your prior scheduled check. Downloads include automation.\n\nEdit **Set your inputs** and run manually. Review the last node. Publish only after checking your timezone and costs.",
+        "width": 665,
+        "height": 260,
+        "color": 5
+      },
+      "position": [
+        -40,
+        -230
+      ]
+    },
+    {
+      "id": "6d9f5eee-3e7f-576d-8af7-fe07e256ba59",
+      "name": "Budget and privacy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## What leaves n8n\nSplitFetch receives counts, costs, a USD cap and any model ID. Samples use test accounting. Switch sampleMode off for your own inputs. Installation tracking is optional.\n\nA failed or unpriced request stops the run.",
+        "width": 655,
+        "height": 260,
+        "color": 4
+      },
+      "position": [
+        680,
+        -230
+      ]
+    },
+    {
+      "id": "58604639-9f8d-5a47-90c9-94b0f2967316",
+      "name": "Use the output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Use the report\nSource requests run only after approval. Read the evidence before acting. The report stays in n8n. Connect your own destination if needed. Scheduled runs save a small baseline. Manual previews do not persist changes.",
+        "width": 705,
+        "height": 230,
+        "color": 6
+      },
+      "position": [
+        1410,
+        -245
+      ]
+    }
+  ],
+  "connections": {
+    "Try manually": {
+      "main": [
+        [
+          {
+            "node": "Set your inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily at eight": {
+      "main": [
+        [
+          {
+            "node": "Set your inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set your inputs": {
+      "main": [
+        [
+          {
+            "node": "Plan the batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan the batch": {
+      "main": [
+        [
+          {
+            "node": "Check with SplitFetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check with SplitFetch": {
+      "main": [
+        [
+          {
+            "node": "Verify the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify the decision": {
+      "main": [
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "List approved sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Explain the stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List approved sources": {
+      "main": [
+        [
+          {
+            "node": "Read npm download counts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read npm download counts": {
+      "main": [
+        [
+          {
+            "node": "Build the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  }
+}

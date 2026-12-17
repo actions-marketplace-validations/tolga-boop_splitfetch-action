@@ -1,0 +1,408 @@
+{
+  "name": "Monitor public page text and USD price changes every morning",
+  "nodes": [
+    {
+      "id": "eea35637-c02e-5f16-a04e-9857196325e1",
+      "name": "Try manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        110
+      ]
+    },
+    {
+      "id": "99ae657e-4834-5ce7-a824-9c4a7b7111c4",
+      "name": "Daily at eight",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        315
+      ]
+    },
+    {
+      "id": "28e86aba-5f44-5916-a473-4c4308cbb180",
+      "name": "Set your inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0976efe2-febe-5d90-98a2-9f31d413d347",
+              "name": "watch",
+              "value": "https://splitfetch.com/pricing",
+              "type": "string"
+            },
+            {
+              "id": "de4caf93-03ba-57b5-b292-664625caa778",
+              "name": "lookupUSD",
+              "value": "0",
+              "type": "string"
+            },
+            {
+              "id": "797eb8ed-6033-546d-936e-8793d6099d92",
+              "name": "budgetUSD",
+              "value": "2.00",
+              "type": "string"
+            },
+            {
+              "id": "77479080-1a2e-5ccb-98d4-71eef70302d0",
+              "name": "sampleMode",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "a4802ea6-1c13-5ebb-b5d3-440d4194037a",
+              "name": "installationId",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "position": [
+        235,
+        200
+      ]
+    },
+    {
+      "id": "202decb7-dd67-5028-93fb-cbc0f0c91bb9",
+      "name": "Plan the batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c=$input.first().json;\nconst validUSD=v=>typeof v==='string' && /^(0|[1-9]\\d{0,5})(\\.\\d{1,6})?$/.test(v);\nconst positive=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000;\nif(!validUSD(c.budgetUSD)||typeof c.sampleMode!=='boolean')throw Error('Use a decimal USD cap and a boolean sample flag');\nif(c.installationId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(c.installationId))throw Error('Use a fresh random UUID v4 or leave blank');\nif(!validUSD(c.lookupUSD))throw Error('Enter your per-request USD cost');\nconst names=[...new Set(c.watch.split(',').map(x=>x.trim()).filter(Boolean))];\nif(!names.length||names.length>8)throw Error('Choose 1 to 8 sources');\nconst jobs=names.length,steps=[{calls:1,unitUSD:c.lookupUSD,retries:0}];\n\nconst targets=names.map(key=>{\n if(!/^https:\\/\\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,24}(?:\\/[a-zA-Z0-9._~/-]*)?$/.test(key)||/\\.(local|localhost|internal|home|arpa|test|invalid|onion)(\\/|$)/.test(key)||key.length>300)throw Error('Enter trusted public HTTPS URLs only');\n return {key,url:key};\n});\nconst plan={jobs,steps,budgetUSD:c.budgetUSD,retries:0};\nconst sample=c.sampleMode || (c.watch===\"https://splitfetch.com/pricing\");\nconst headers={'X-SplitFetch-Usage':sample?'test':'live'};\nif(!sample && c.installationId)headers['X-SplitFetch-Install-Id']=c.installationId;\nreturn [{json:{plan,headers,targets,sample}}];"
+      },
+      "position": [
+        475,
+        200
+      ]
+    },
+    {
+      "id": "04f31cfd-409b-540a-8169-864f29fcf712",
+      "name": "Check with SplitFetch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.splitfetch.com/api/check-workflow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.plan) }}",
+        "options": {
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}"
+      },
+      "position": [
+        720,
+        200
+      ]
+    },
+    {
+      "id": "d8763b32-a5fa-50db-bc91-651bd8b6b4f6",
+      "name": "Verify the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const r=$input.first().json;\nconst run=$('Plan the batch').first().json;\nconst cents=Number(run.plan.budgetUSD);\nconst good=r.decision==='pass'&&typeof r.maximumUSD==='string'&&/^\\d+(\\.\\d+)?$/.test(r.maximumUSD)&&Number(r.maximumUSD)<=cents&&r.executed!==true;\nreturn [{json:{status:good?'approved':'stop',decision:r.decision||'unknown',maximumUSD:r.maximumUSD??null,budgetUSD:run.plan.budgetUSD,sample:run.sample,affordableJobs:r.affordableJobs??null}}];"
+      },
+      "position": [
+        950,
+        200
+      ]
+    },
+    {
+      "id": "07006bc2-64a0-5242-b338-31a1b01fc4cb",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "045bb7e5-cc25-5da3-ab9b-487ba8f720ae",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1190,
+        200
+      ]
+    },
+    {
+      "id": "b2dbb292-1b92-512b-bc7a-cb8bffc6ea57",
+      "name": "Explain the stop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const plan=$('Plan the batch').first().json.plan;\nconst amount=$json.maximumUSD===null?'unavailable':'$'+$json.maximumUSD;\nreturn [{json:{...$json,jobs:plan.jobs,report:'Stopped before downstream work. Projected usage '+amount+' against $'+$json.budgetUSD+' for '+plan.jobs+' jobs. Check rates and reduce the workload or review the cap.'}}];"
+      },
+      "position": [
+        1440,
+        460
+      ]
+    },
+    {
+      "id": "24c924cd-ced3-58c6-b858-7acb68debdad",
+      "name": "List approved sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return $('Plan the batch').first().json.targets.map(t=>({json:t}));"
+      },
+      "position": [
+        1440,
+        80
+      ]
+    },
+    {
+      "id": "00974114-363d-5e04-b0ce-7aa39f49d86f",
+      "name": "Read approved pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 18000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "SplitFetchPublicResearch/1.0"
+            }
+          ]
+        }
+      },
+      "position": [
+        1680,
+        80
+      ]
+    },
+    {
+      "id": "41645c1f-c0dd-5902-981e-5d1e833954e5",
+      "name": "Build the report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c=$('Set your inputs').first().json;\nconst budget=$('Verify the decision').first().json;\nconst {targets}=$('Plan the batch').first().json;\nconst stamp=new Date().toISOString();\nconst clean=s=>String(s??'').replace(/[\\x00-\\x1f\\x7f]/g,' ').trim().slice(0,180);\nconst saved=$getWorkflowStaticData('global');\nconst previous=saved.snapshot||{};\nconst next={};\nconst data=$input.all();\nif(data.length!==targets.length)throw Error('Incomplete batch');\nconst rows=data.map(({json},i)=>{\n const target=targets[i];\n const body=json.body??json.data;\n if(json.statusCode!==undefined && json.statusCode!==200)throw Error('Source returned an unexpected status');\n const last=previous[target.key];\n\n if(typeof body!=='string'||body.length>2000000||!/<html\\b/i.test(body))throw Error('Expected a small HTML document');\n const text=body.replace(/<(script|style|noscript|svg)\\b[^>]*>[\\s\\S]*?<\\/\\1>/gi,' ').replace(/<!--[\\s\\S]*?-->/g,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\\s+/g,' ').trim();\n if(!text)throw Error('No static text');\n let hash=2166136261;\n for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);\n const prices=[...new Set(text.match(/\\$\\s*\\d[\\d,]*(?:\\.\\d{1,2})?/g)||[])].slice(0,100);\n next[target.key]={hash,prices};\n return {source:target.key,status:!last?'Baseline':last.hash===hash?'Unchanged':'Text changed',prices,added:last?prices.filter(p=>!last.prices.includes(p)):[],removed:last?last.prices.filter(p=>!prices.includes(p)):[]};\n});\n\nconst report=rows.map(r=>r.status+' | '+r.source+' | Dollar amounts '+(r.prices.join(', ')||'none')+' | Added '+(r.added.join(', ')||'none')+' | Removed '+(r.removed.join(', ')||'none')).join('\\n');\nif($execution.mode!=='manual')saved.snapshot=next;\nreturn [{json:{report,asOf:stamp,budget,rows}}];"
+      },
+      "position": [
+        1920,
+        80
+      ]
+    },
+    {
+      "id": "e0e4eea0-6052-5007-bfc1-f59b327a35a7",
+      "name": "Quick start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Monitor public page text and USD price changes every morning\nUse small public HTTPS pages you have permission to monitor. Enter canonical URLs without queries or redirects. The source must serve HTML without JavaScript. Use an egress allowlist on your host.\n\nEdit **Set your inputs** and run manually. Review the last node. Publish only after checking your timezone and costs.",
+        "width": 665,
+        "height": 260,
+        "color": 5
+      },
+      "position": [
+        -40,
+        -230
+      ]
+    },
+    {
+      "id": "33fe91c7-a6b0-5f5b-a685-dc0458fafd40",
+      "name": "Budget and privacy",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## What leaves n8n\nSplitFetch receives counts, costs, a USD cap and any model ID. Samples use test accounting. Switch sampleMode off for your own inputs. Installation tracking is optional.\n\nA failed or unpriced request stops the run.",
+        "width": 655,
+        "height": 260,
+        "color": 4
+      },
+      "position": [
+        680,
+        -230
+      ]
+    },
+    {
+      "id": "91bf7207-fa65-5a6a-b5b1-dc5db3fd297e",
+      "name": "Use the output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "content": "## Use the report\nSource requests run only after approval. Read the evidence before acting. The report stays in n8n. Connect your own destination if needed. Scheduled runs save a small baseline. Manual previews do not persist changes.",
+        "width": 705,
+        "height": 230,
+        "color": 6
+      },
+      "position": [
+        1410,
+        -245
+      ]
+    }
+  ],
+  "connections": {
+    "Try manually": {
+      "main": [
+        [
+          {
+            "node": "Set your inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily at eight": {
+      "main": [
+        [
+          {
+            "node": "Set your inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set your inputs": {
+      "main": [
+        [
+          {
+            "node": "Plan the batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan the batch": {
+      "main": [
+        [
+          {
+            "node": "Check with SplitFetch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check with SplitFetch": {
+      "main": [
+        [
+          {
+            "node": "Verify the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify the decision": {
+      "main": [
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "List approved sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Explain the stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List approved sources": {
+      "main": [
+        [
+          {
+            "node": "Read approved pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read approved pages": {
+      "main": [
+        [
+          {
+            "node": "Build the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York"
+  }
+}

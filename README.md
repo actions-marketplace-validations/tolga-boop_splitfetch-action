@@ -1,5 +1,7 @@
 # SplitFetch workflow cost checker
 
+[Get the competitor release brief and four more n8n workflows](n8n/agents/README.md)
+
 [Review pull request costs](#what-will-this-pull-request-cost) · [Import five n8n budget gates](n8n/README.md)
 
 Estimate the cost of an AI workflow before running it. Python 3.10+, no runtime dependencies or account. Export a plan from the [browser checker](https://splitfetch.com/workflow-cost-checker) or save this as workflow.json.

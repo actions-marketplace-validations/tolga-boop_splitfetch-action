@@ -1,5 +1,7 @@
 # Five n8n budget gates
 
+Want a finished report? [Import the daily research workflows](agents/README.md), starting with the competitor release brief.
+
 Open a JSON link below and save the file, or import its URL in n8n. Each template is inactive, uses built-in nodes and starts manually. No account or API key is needed for the cost check.
 
 | Template | Sample workload | Cap |
